@@ -1,0 +1,7 @@
+/bin/
+/obj/
+/.vs/
+*.user
+*.suo
+/SnapKey-*.zip
+*.userprefs

@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1140" height="286" viewBox="0 0 1140 286" role="img" aria-labelledby="title">
+  <title id="title">SnapKey — A / D · Q / E / Z / C · 1 / 2 / 3</title>
+  <rect width="1140" height="286" rx="22" fill="#edf3ff"/>
+  <g text-anchor="middle" font-family="Segoe UI, sans-serif" font-weight="600">
+    <g transform="translate(42 32)">
+      <rect x="-8" y="-8" width="322" height="196" rx="14" fill="#fff" stroke="#bacce9" stroke-width="2"/>
+      <rect x="0" y="0" width="201" height="180" rx="7" fill="#2d62d7"/>
+      <text x="100.5" y="100" font-size="30" fill="white">A</text>
+      <rect x="207" y="0" width="99" height="180" rx="7" fill="#d8e6fe"/>
+      <text x="256.5" y="100" font-size="30" fill="#21488b">D</text>
+      <text x="153" y="231" font-size="25" fill="#233e67">2 ∶ 1</text>
+    </g>
+    <g transform="translate(417 32)">
+      <rect x="-8" y="-8" width="322" height="196" rx="14" fill="#fff" stroke="#bacce9" stroke-width="2"/>
+      <rect x="0" y="0" width="150" height="87" rx="7" fill="#d8e6fe"/>
+      <text x="75" y="53.5" font-size="30" fill="#21488b">Q</text>
+      <rect x="156" y="0" width="150" height="87" rx="7" fill="#2d62d7"/>
+      <text x="231" y="53.5" font-size="30" fill="white">E</text>
+      <rect x="0" y="93" width="150" height="87" rx="7" fill="#d8e6fe"/>
+      <text x="75" y="146.5" font-size="30" fill="#21488b">Z</text>
+      <rect x="156" y="93" width="150" height="87" rx="7" fill="#d8e6fe"/>
+      <text x="231" y="146.5" font-size="30" fill="#21488b">C</text>
+      <text x="153" y="231" font-size="25" fill="#233e67">1 ∶ 1   ×   1 ∶ 1</text>
+    </g>
+    <g transform="translate(792 32)">
+      <rect x="-8" y="-8" width="322" height="196" rx="14" fill="#fff" stroke="#bacce9" stroke-width="2"/>
+      <rect x="0" y="0" width="74" height="180" rx="7" fill="#d8e6fe"/>
+      <text x="37" y="100" font-size="30" fill="#21488b">1</text>
+      <rect x="80" y="0" width="146" height="180" rx="7" fill="#2d62d7"/>
+      <text x="153" y="100" font-size="30" fill="white">2</text>
+      <rect x="232" y="0" width="74" height="180" rx="7" fill="#d8e6fe"/>
+      <text x="269" y="100" font-size="30" fill="#21488b">3</text>
+      <text x="153" y="231" font-size="25" fill="#233e67">1 ∶ 2 ∶ 1</text>
+    </g>
+  </g>
+</svg>
