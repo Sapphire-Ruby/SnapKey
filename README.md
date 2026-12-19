@@ -6,19 +6,20 @@
 
 **左手按键，右手不用离开鼠标。** 按住 <kbd>CapsLock</kbd>，按 <kbd>A</kbd> 把当前窗口放到左半屏，按 <kbd>Q</kbd> 放到左上角。想去另一块屏幕？先连按两下方向键，再选位置。松开时，窗口就落在蓝色预览区域。
 
-**[下载 Windows 版 EXE · 76 KiB](https://github.com/Sapphire-Ruby/SnapKey/releases/download/v0.2.0/SnapKey-v0.2.0.exe)**　·　[完整包（含源码）](https://github.com/Sapphire-Ruby/SnapKey/releases/download/v0.2.0/SnapKey-v0.2.0-windows.zip)　·　[版本记录](https://github.com/Sapphire-Ruby/SnapKey/releases)　·　[English](README.en.md)　·　[MIT](LICENSE)
+**[下载 Windows 版 EXE · 83 KiB](https://github.com/Sapphire-Ruby/SnapKey/releases/download/v0.3.0/SnapKey-v0.3.0.exe)**　·　[完整包（含源码）](https://github.com/Sapphire-Ruby/SnapKey/releases/download/v0.3.0/SnapKey-v0.3.0-windows.zip)　·　[版本记录](https://github.com/Sapphire-Ruby/SnapKey/releases)　·　[English](README.en.md)　·　[MIT](LICENSE)
 
 Windows 10 / 11 · .NET Framework 4.8+ · 单文件免安装 · 离线运行 · 中文界面
 
 ## 第一次使用
 
-1. 运行 `SnapKey-v0.2.0.exe`，点击 **隐藏到托盘**，切换到要移动的窗口。
+1. 运行 `SnapKey-v0.3.0.exe`，点击 **隐藏到托盘**，切换到要移动的窗口。
 2. 按住 <kbd>CapsLock</kbd>，按一个位置键。看一眼蓝色预览，松开 <kbd>CapsLock</kbd> 完成分屏。按 <kbd>Esc</kbd> 可以取消。
 3. 想换键位或调整比例时，双击托盘图标，打开 **自定义设置**。
+4. 如有需要，在首页右下角开启 **开机自启动**。下次登录 Windows，SnapKey 会直接进入托盘，不弹出主面板。
 
 单点 <kbd>CapsLock</kbd> 仍可切换大小写。默认配置保留 <kbd>Ctrl</kbd> 和 <kbd>Alt</kbd> 组合键。关闭面板后软件仍在运行，右键托盘图标可暂停快捷键或退出。
 
-![SnapKey 主面板，显示六个分屏位置、最大化、屏幕排列和预览开关](docs/panel.png)
+![SnapKey v0.3.0 主面板，右下角可以切换预览、三竖栏和开机自启动](docs/panel.png)
 
 ## 记住左右两列就能分屏
 
@@ -56,7 +57,7 @@ SnapKey 按 Windows 显示设置中的实际排列寻找相邻屏幕。连按时
 
 ## 自定义设置
 
-点开下面的选项可以查看对应界面。进入编辑页会暂停分屏快捷键。点击 **保存并应用** 后生效，**恢复推荐配置** 会立即重置所有选项，离开设置页前可以撤销恢复。
+点开下面的选项可以查看对应界面。进入编辑页会暂停分屏快捷键。点击 **保存并应用** 后生效，**恢复推荐配置** 会重置分屏选项，离开设置页前可以撤销恢复。开机自启动开关保持不变。
 
 <details>
 <summary><b>快捷键</b>　改触发键、重新分配位置键、检查冲突</summary>
@@ -89,10 +90,24 @@ SnapKey 按 Windows 显示设置中的实际排列寻找相邻屏幕。连按时
 
 </details>
 
+## v0.3.0 的后台占用
+
+程序仍然只有一个 EXE。日常分屏只需要托盘进程。打开设置面板时，同一个 EXE 会启动一个临时进程来显示 WPF 界面。关闭面板后该进程退出，快捷键继续工作。
+
+在同一台 Windows 10 电脑上，启用快捷键、关闭主面板后连续采样 60 秒，每版各取 61 个样本。以下为托盘进程的平均值，实际用量与运行环境、操作历史有关。
+
+| 指标 | v0.2.0 | v0.3.0 |
+| --- | ---: | ---: |
+| 独占物理内存（专用工作集） | 36.1 MiB | 6.6 MiB |
+| 总工作集（含共享页） | 97.0 MiB | 32.8 MiB |
+
+两行不能相加。新版采样期间未测到可分辨的 CPU 时间增长。打开设置时，临时界面进程会额外使用内存。可以在托盘运行时用 `tests\Measure.ps1` 复测。
+
 ## 运行说明
 
-- **下载与升级**　发布的 EXE 未做代码签名，可在 [发布页](https://github.com/Sapphire-Ruby/SnapKey/releases/tag/v0.2.0) 核对 SHA-256。升级前先从托盘退出旧版。v0.2.0 可读取 v0.1 的预览和三竖栏设置。
-- **本地数据**　设置保存在 `%LOCALAPPDATA%\SnapKey\preferences.txt`。程序通过 Windows 低级键盘钩子识别组合键，不保存输入内容，不联网，不修改开机启动项。暂停、编辑配置或退出时会移除钩子。
+- **下载与升级**　发布的 EXE 未做代码签名，可在 [发布页](https://github.com/Sapphire-Ruby/SnapKey/releases/tag/v0.3.0) 核对 SHA-256。升级前先从托盘退出旧版。v0.3.0 保留 v0.2 的自定义配置，也可读取 v0.1 的预览和三竖栏设置。
+- **开机自启动**　默认关闭。开启后只在当前用户的 Windows 登录启动项中登记当前 EXE 和 `--tray` 参数。关闭开关可移除本版的启动项。移动、改名或升级前请先关闭开关，之后在新位置重新开启。删除 EXE 前也请先关闭该选项。
+- **本地数据**　设置保存在 `%LOCALAPPDATA%\SnapKey\preferences.txt`。程序通过 Windows 低级键盘钩子识别组合键，不保存输入内容，不联网。暂停、编辑配置或退出时会移除钩子。
 - **窗口兼容性**　固定大小、独占全屏、权限较高的窗口可能无法调整。应用自身的最小尺寸也会限制分屏。SnapKey 按工作区定位窗口，不创建系统贴靠组。
 - **启动参数**　`--tray` 启动到托盘，`--paused` 暂停快捷键。
 
@@ -101,13 +116,13 @@ SnapKey 按 Windows 显示设置中的实际排列寻找相邻屏幕。连按时
 项目使用 C#、WPF 和 Win32。安装 .NET Framework 4.8 后，在项目根目录打开 Windows PowerShell，选择需要的命令。构建脚本使用框架自带的 C# 编译器，无需下载 NuGet 包。
 
 ```powershell
-.\build.ps1                    # 编译 bin\SnapKey-v0.2.0.exe
+.\build.ps1                    # 编译 bin\SnapKey-v0.3.0.exe
 .\build.ps1 -Test              # 编译并测试按键、配置与布局
 .\build.ps1 -DesktopTest       # 加测真实窗口、最大化、设置页和托盘
 .\build.ps1 -Stage             # 输出到 obj，适合程序仍在运行时使用
 ```
 
-桌面测试只移动自行创建的测试窗口。v0.2.0 在 Windows 10 单屏环境通过桌面测试。多屏排列和循环换屏使用模拟坐标测试，混合缩放和热插拔还需要更多实机验证。
+桌面测试只移动自行创建的测试窗口，自启动读写使用隔离测试项。v0.3.0 在 Windows 10 单屏环境通过桌面测试。多屏排列和循环换屏使用模拟坐标测试，混合缩放和热插拔还需要更多实机验证。
 
 欢迎通过 [Issues](https://github.com/Sapphire-Ruby/SnapKey/issues) 反馈问题。请附上 Windows 版本、应用名称、屏幕排列和缩放比例、按键顺序以及预期结果。截图时请遮挡私人信息。
 

@@ -298,33 +298,73 @@ namespace SnapKey
                     Layout.Place(origin.Work,Zone.TopLeft,custom.Config.Ratios),2),"weighted desktop corner");
                 sample.Close();
             }
-            string options = Path.Combine(Path.GetTempPath(),"SnapKey-"+Guid.NewGuid().ToString("N")+".txt");
-            using (var signal = new System.Threading.EventWaitHandle(false, System.Threading.EventResetMode.AutoReset))
-            using (var instance = new SnapApp(signal,options))
+            var id=Guid.NewGuid().ToString("N");
+            string options=Path.Combine(Path.GetTempPath(),"SnapKey-"+id+".txt");
+            string sandbox=@"Software\SnapKeyTesting-"+id;
+            string testExe=Path.Combine(Path.GetTempPath(),"SnapKey 测试 #2","SnapKey-v0.3.0.exe");
+            var login=new LoginStart(sandbox,testExe);
+            try
             {
-                var window = instance.MainWindow;
-                window.ShowInTaskbar = false;
-                window.ShowActivated = false;
-                window.Opacity = 0;
-                instance.Show();
-                var pause = (System.Windows.Controls.Button)window.FindName("Pause");
-                Check(pause.Content.ToString() == "暂停", "install native hook");
-                pause.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
-                Check(pause.Content.ToString() == "启用", "pause and release native hook");
-                await Task.Delay(60);
-                var scroll = (System.Windows.Controls.ScrollViewer)window.Content;
-                Check(scroll.ScrollableHeight < 1 && scroll.ScrollableWidth < 1, "window content fits at desktop DPI");
-                EditorTests(instance,options);
-                window.Close();
-                Check(!window.IsVisible, "close to tray");
-                signal.Set();
-                for (int i=0; i<20 && !window.IsVisible; i++) await Task.Delay(30);
-                Check(window.IsVisible, "open existing instance");
-                pause.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
-                Check(pause.Content.ToString() == "暂停", "resume global shortcuts");
-                window.Hide();
+                bool other;
+                Check(!login.Enabled(out other) && !other,"login defaults off");
+                using (var signal=new System.Threading.EventWaitHandle(false,System.Threading.EventResetMode.AutoReset))
+                using (var host=new TrayHost(signal,true,options))
+                {
+                    Check(host.Active,"install native hook");
+                    PanelSession panel=null;
+                    Action<string> dispatch=delegate(string command) {
+                        host.Control(command);
+                        if (panel!=null) panel.Receive(host.Enabled?"on":"off");
+                    };
+                    using (panel=new PanelSession(true,options,dispatch,login))
+                    {
+                        var window=panel.MainWindow;
+                        window.ShowInTaskbar=false;
+                        window.ShowActivated=false;
+                        window.Opacity=0;
+                        window.Show();
+                        var pause=(Button)window.FindName("Pause");
+                        Check(pause.Content.ToString()=="暂停","active UI status");
+                        Click(window,"Pause");
+                        Check(!host.Active && pause.Content.ToString()=="启用","pause and release native hook");
+                        await Task.Delay(80);
+                        var scroll=(ScrollViewer)window.Content;
+                        Check(scroll.ScrollableHeight < 1 && scroll.ScrollableWidth < 1,"panel fits desktop DPI");
+                        var box=(CheckBox)window.FindName("AutoStart");
+                        Check(box.IsChecked==false && box.IsEnabled,"startup switch defaults off");
+                        box.IsChecked=true;
+                        box.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+                        Check(login.Enabled(out other) && !other,"enable sign-in");
+                        Check((string)Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\"+sandbox,"SnapKey",null)
+                            == "\""+testExe+"\" --tray","quoted file and tray argument");
+                        var alternate=new LoginStart(sandbox,Path.Combine(Path.GetTempPath(),"SnapKey-v0.4.0.exe"));
+                        Check(!alternate.Enabled(out other) && other,"recognize another version");
+                        EditorTests(panel,options);
+                        Check(login.Enabled(out other),"reset shortcuts leaves startup alone");
+                        box.IsChecked=false;
+                        box.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+                        Check(!login.Enabled(out other) && !other,"disable sign-in");
+                        Microsoft.Win32.Registry.SetValue(@"HKEY_CURRENT_USER\"+sandbox,"SnapKey","unrelated");
+                        bool refused=false;
+                        try { login.Set(true); } catch (InvalidOperationException) { refused=true; }
+                        Check(refused && (string)Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\"+sandbox,"SnapKey",null)
+                            =="unrelated","unrelated item is never overwritten");
+                        Click(window,"Pause");
+                        Check(host.Active && pause.Content.ToString()=="暂停","resume global shortcuts");
+                        Click(window,"Edit");
+                        Check(host.Editing && !host.Active,"editing suspends shortcuts");
+                        Click(window,"Back");
+                        Check(!host.Editing && host.Active,"closing editor resumes shortcuts");
+                        Click(window,"Hide");
+                        Check(!window.IsVisible && host.Active,"dismiss panel but leave host active");
+                    }
+                }
             }
-            File.Delete(options);
+            finally
+            {
+                Microsoft.Win32.Registry.CurrentUser.DeleteSubKey(sandbox,false);
+                File.Delete(options);
+            }
         }
 
         private static void Click(Window window, string id)
@@ -333,7 +373,7 @@ namespace SnapKey
             button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         }
 
-        private static void EditorTests(SnapApp instance,string path)
+        private static void EditorTests(PanelSession instance,string path)
         {
             var w=instance.MainWindow;
             var editor=instance.Editor;

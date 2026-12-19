@@ -2,12 +2,11 @@ using System;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Threading;
-using System.Windows.Threading;
 
 namespace SnapKey
 {
     // No text capture. Only the configured shortcuts are consumed. The hook lives on
-    // a separate dispatcher so painting, DWM and other applications never block it.
+    // a dedicated message loop so painting and other applications never block it.
     internal sealed class Hotkeys : IDisposable
     {
         private delegate IntPtr Hook(int code, IntPtr message, IntPtr data);
@@ -22,7 +21,23 @@ namespace SnapKey
         private readonly KeyState state;
         private readonly Thread thread;
         private readonly ManualResetEventSlim ready = new ManualResetEventSlim();
-        private Dispatcher worker;
+        [StructLayout(LayoutKind.Sequential)]
+        private struct NativeMessage
+        {
+            public IntPtr Window;
+            public uint Id;
+            public UIntPtr WParam;
+            public IntPtr LParam;
+            public uint Time;
+            public int X, Y;
+            public uint Reserved;
+        }
+        [DllImport("kernel32.dll")] private static extern uint GetCurrentThreadId();
+        [DllImport("user32.dll")] private static extern bool PeekMessageW(out NativeMessage msg, IntPtr hwnd, uint first, uint last, uint flags);
+        [DllImport("user32.dll")] private static extern int GetMessageW(out NativeMessage msg, IntPtr hwnd, uint first, uint last);
+        [DllImport("user32.dll")] private static extern IntPtr DispatchMessageW(ref NativeMessage msg);
+        [DllImport("user32.dll")] private static extern bool PostThreadMessageW(uint thread, uint message, IntPtr w, IntPtr l);
+        private uint threadId;
         private IntPtr handle;
         private int failure;
 
@@ -40,12 +55,19 @@ namespace SnapKey
 
         private void Run()
         {
-            worker = Dispatcher.CurrentDispatcher;
+            threadId=GetCurrentThreadId();
+            NativeMessage message;
+            // Create this thread's native queue before signalling the startup event.
+            PeekMessageW(out message, IntPtr.Zero,0,0,0);
             handle = SetWindowsHookEx(13, callback, GetModuleHandle(null), 0);
             if (handle == IntPtr.Zero) failure = Marshal.GetLastWin32Error();
             ready.Set();
             if (handle == IntPtr.Zero) return;
-            try { Dispatcher.Run(); }
+            try
+            {
+                while (GetMessageW(out message, IntPtr.Zero,0,0)>0)
+                    DispatchMessageW(ref message);
+            }
             finally { UnhookWindowsHookEx(handle); }
         }
 
@@ -78,11 +100,9 @@ namespace SnapKey
 
         public void Dispose()
         {
-            if (worker != null && !worker.HasShutdownStarted)
-            {
-                worker.BeginInvokeShutdown(DispatcherPriority.Send);
-                thread.Join(1000);
-            }
+            if (!thread.IsAlive) return;
+            PostThreadMessageW(threadId,0x0012,IntPtr.Zero,IntPtr.Zero); // WM_QUIT
+            thread.Join(1000);
         }
     }
 }

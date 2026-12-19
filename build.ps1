@@ -67,7 +67,7 @@ try {
         '/r:System.Xaml.dll', "/r:$framework\WPF\PresentationFramework.dll",
         "/r:$framework\WPF\WindowsBase.dll", "/r:$framework\WPF\PresentationCore.dll")
     $files = @(Get-ChildItem -Path '.\src\*.cs' -File | ForEach-Object { $_.FullName })
-    $output = if ($Stage) { 'obj\SnapKey-v0.2.0.exe' } else { 'bin\SnapKey-v0.2.0.exe' }
+    $output = if ($Stage) { 'obj\SnapKey-v0.3.0.exe' } else { 'bin\SnapKey-v0.3.0.exe' }
     & $compiler @common '/target:winexe' "/out:$output" @files
     if ($LASTEXITCODE -ne 0) { throw 'SnapKey build failed.' }
     Write-Output "Built $PSScriptRoot\$output"

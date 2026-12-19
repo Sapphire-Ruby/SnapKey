@@ -9,14 +9,13 @@ using System.Windows.Controls;
 using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Threading;
-using Forms = System.Windows.Forms;
 using Draw = System.Drawing;
 
 [assembly: AssemblyTitle("SnapKey")]
 [assembly: AssemblyProduct("SnapKey")]
-[assembly: AssemblyVersion("0.2.0.0")]
-[assembly: AssemblyFileVersion("0.2.0.0")]
-[assembly: AssemblyInformationalVersion("0.2.0")]
+[assembly: AssemblyVersion("0.3.0.0")]
+[assembly: AssemblyFileVersion("0.3.0.0")]
+[assembly: AssemblyInformationalVersion("0.3.0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 
 namespace SnapKey
@@ -133,174 +132,154 @@ namespace SnapKey
         }
     }
 
-    internal sealed class SnapApp : IDisposable
+
+    internal sealed class PanelSession : IDisposable
     {
+        private readonly string options;
+        private readonly Action<string> send;
+        private readonly LoginStart startup;
+        private readonly PanelView view;
+        private readonly DispatcherTimer signal = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(700) };
         private Preferences prefs;
         internal readonly Editor Editor;
-        private bool enabled;
-        private readonly string options = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "SnapKey", "preferences.txt");
-        private readonly PanelView view;
         internal Window MainWindow { get { return view.Window; } }
-        private readonly Overlay overlay = new Overlay();
-        private readonly Forms.NotifyIcon tray = new Forms.NotifyIcon();
-        private readonly Forms.ToolStripMenuItem pause = new Forms.ToolStripMenuItem();
-        private Hotkeys keys;
-        private bool exiting;
-        private readonly DispatcherTimer signal = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(700) };
-        private RegisteredWaitHandle reopen;
 
-        internal SnapApp(EventWaitHandle open, string testPath = null)
+        internal PanelSession(bool enabled, string path, Action<string> send, LoginStart startup)
         {
-            if (testPath != null) options = testPath;
-            string loadError = null;
-            try { prefs = Preferences.Load(options); }
-            catch (Exception e) { prefs = new Preferences(); loadError = "设置读取失败，暂用推荐配置。"+e.Message; }
+            this.options=path;
+            this.send=send;
+            this.startup=startup;
+            string warning=null;
+            try { prefs=Preferences.Load(options); }
+            catch (Exception e) { prefs=new Preferences(); warning="无法读取设置。"+e.Message; }
             view = new PanelView(prefs);
-            var window = view.Window;
-            Editor = new Editor(view,Store,UpdateHook);
+            view.SetStatus(enabled);
+            Editor = new Editor(view,Store,delegate { send(Editor.IsOpen ? "edit" : "resume"); });
+            var window=MainWindow;
             view.Find<Button>("Edit").Click += delegate { Editor.Open(prefs); };
-            view.Find<Button>("Pause").Click += delegate { Toggle(); };
-            view.Find<Button>("Hide").Click += delegate { window.Hide(); };
-            view.Find<Button>("Quit").Click += delegate { Exit(); };
+            view.Find<Button>("Pause").Click += delegate { send("toggle"); };
+            view.Find<Button>("Hide").Click += delegate { window.Close(); };
+            view.Find<Button>("Quit").Click += delegate { send("quit"); window.Close(); };
             view.Find<CheckBox>("Preview").Click += Save;
             view.Find<CheckBox>("Thirds").Click += Save;
-            window.Closing += delegate(object s, System.ComponentModel.CancelEventArgs e)
-            {
-                if (!exiting) { e.Cancel = true; window.Hide(); }
-            };
-            window.IsVisibleChanged += delegate { if (!window.IsVisible && Editor.IsOpen) Editor.Close(); };
-            window.StateChanged += delegate { if (window.WindowState == WindowState.Minimized) window.Hide(); };
-            window.Activated += delegate { view.RefreshDisplays(Desktop.Displays()); };
-            tray.Icon = Draw.Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location);
-            tray.Text = "SnapKey v0.2.0  ·  单手分屏";
-            var menu = new Forms.ContextMenuStrip();
-            menu.Items.Add("打开 SnapKey", null, delegate { Show(); });
-            pause.Click += delegate { Toggle(); };
-            menu.Items.Add(pause);
-            menu.Items.Add(new Forms.ToolStripSeparator());
-            menu.Items.Add("退出程序", null, delegate { Exit(); });
-            tray.ContextMenuStrip = menu;
-            tray.DoubleClick += delegate { Show(); };
-            tray.Visible = true;
+            view.Find<CheckBox>("AutoStart").Click += SetStartup;
+            window.StateChanged += delegate { if (window.WindowState==WindowState.Minimized) window.Close(); };
+            window.Activated += delegate { view.RefreshDisplays(Desktop.Displays()); ReadStartup(); };
             signal.Tick += delegate { signal.Stop(); view.RefreshDisplays(Desktop.Displays()); };
             Microsoft.Win32.SystemEvents.DisplaySettingsChanged += DisplaysChanged;
-            reopen = ThreadPool.RegisterWaitForSingleObject(open, delegate { window.Dispatcher.BeginInvoke(new Action(Show)); }, null, -1, false);
-            enabled = true;
-            UpdateHook();
-            if (loadError != null) Tip(loadError);
+            ReadStartup();
+            if (warning!=null) view.Find<TextBlock>("Footer").Text=warning;
+        }
+
+        private void ReadStartup()
+        {
+            var box=view.Find<CheckBox>("AutoStart");
+            try
+            {
+                bool other;
+                box.IsChecked=startup.Enabled(out other);
+                box.IsEnabled=true;
+                box.Content=other ? "开机自启动（切换到本版）" : "开机自启动";
+                box.ToolTip=other ? "另一版本已设置自启动。打开可改为使用当前文件。" :
+                    "当前用户登录 Windows 后自动启动到托盘。移动 EXE 后请重新开启。";
+            }
+            catch (Exception e)
+            {
+                box.IsChecked=false;
+                box.IsEnabled=false;
+                box.Content="开机自启动（不可用）";
+                box.ToolTip=e.Message;
+                ToolTipService.SetShowOnDisabled(box,true);
+            }
+        }
+
+        private void SetStartup(object sender, RoutedEventArgs args)
+        {
+            bool on=view.Find<CheckBox>("AutoStart").IsChecked==true;
+            try
+            {
+                startup.Set(on);
+                view.Find<TextBlock>("Footer").Text=on ?
+                    "已启用。登录 Windows 后自动启动到托盘，请保留当前 EXE 的位置。" :
+                    "已关闭开机自启动。当前会话仍可继续使用。";
+            }
+            catch (Exception e) { view.Find<TextBlock>("Footer").Text="未能更改开机自启动。"+e.Message; }
+            ReadStartup();
         }
 
         private string Store(Preferences updated)
         {
             try { updated.Save(options); }
             catch (Exception e) { return "设置未保存。"+e.Message; }
-            prefs = updated;
+            prefs=updated;
             view.Refresh(prefs);
-            if (!Editor.IsOpen) UpdateHook();
+            send("saved");
             return null;
         }
 
         private void Save(object sender, RoutedEventArgs args)
         {
-            var next = prefs.Copy();
-            next.Preview = view.Find<CheckBox>("Preview").IsChecked == true;
-            next.Thirds = view.Find<CheckBox>("Thirds").IsChecked == true;
-            string message = (next.Thirds ? Bindings.Occupied(next) : null) ?? Store(next);
-            if (message != null) { view.Refresh(prefs); Tip(message); }
+            var next=prefs.Copy();
+            next.Preview=view.Find<CheckBox>("Preview").IsChecked==true;
+            next.Thirds=view.Find<CheckBox>("Thirds").IsChecked==true;
+            string error=(next.Thirds ? Bindings.Occupied(next) : null) ?? Store(next);
+            if (error!=null)
+            {
+                view.Refresh(prefs);
+                view.Find<TextBlock>("Footer").Text=error;
+            }
         }
 
         private void DisplaysChanged(object sender, EventArgs args)
         {
-            view.Window.Dispatcher.BeginInvoke(new Action(delegate { signal.Stop(); signal.Start(); }));
+            MainWindow.Dispatcher.BeginInvoke(new Action(delegate { signal.Stop(); signal.Start(); }));
         }
 
-        internal void Show()
+        internal void Receive(string command)
         {
-            if (exiting) return;
-            view.Window.WindowState = WindowState.Normal;
-            view.Window.Show();
-            if (view.Window.ShowActivated) view.Window.Activate();
-        }
-
-        private void Tip(string message)
-        {
-            tray.ShowBalloonTip(2500, "SnapKey", message, Forms.ToolTipIcon.Info);
-        }
-
-        private void Toggle() { enabled = !enabled; UpdateHook(); }
-
-        private void UpdateHook()
-        {
-            if (keys != null) { keys.Dispose(); keys = null; overlay.Hide(); }
-            if (enabled && !Editor.IsOpen && !exiting)
+            switch (command)
             {
-                try { keys = new Hotkeys(prefs, Dispatch); }
-                catch (System.ComponentModel.Win32Exception ex) { enabled = false; Tip("无法启用快捷键。" + ex.Message); }
+                case "on": view.SetStatus(true); break;
+                case "off": view.SetStatus(false); break;
+                case "show": MainWindow.Activate(); break;
+                case "close": MainWindow.Close(); break;
             }
-            pause.Text = enabled ? "暂停快捷键" : "启用快捷键";
-            view.SetStatus(enabled);
-        }
-
-        private void Dispatch(Gesture gesture, bool done)
-        {
-            view.Window.Dispatcher.BeginInvoke(new Action(delegate { Handle(gesture, done); }));
-        }
-
-        private async void Handle(Gesture gesture, bool done)
-        {
-            if (exiting || keys == null || gesture.Config != prefs) return;
-            if (gesture.Cancelled || !gesture.HasAction || gesture.Window != Desktop.GetForegroundWindow())
-            {
-                overlay.Hide();
-                return;
-            }
-            if (!done)
-            {
-                Draw.Rectangle area;
-                if (prefs.Preview && Desktop.Plan(gesture, out area) == null) overlay.Present(area);
-                else overlay.Hide();
-                return;
-            }
-            overlay.Hide();
-            string error = await Desktop.Apply(gesture, true);
-            if (!exiting && error != null) Tip(error);
-        }
-
-        private void Exit()
-        {
-            exiting = true;
-            Application.Current.Shutdown();
         }
 
         public void Dispose()
         {
-            exiting = true;
             Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= DisplaysChanged;
             signal.Stop();
-            if (reopen != null) reopen.Unregister(null);
-            if (keys != null) keys.Dispose();
-            overlay.Dispose();
-            tray.Visible = false;
-            tray.ContextMenuStrip.Dispose();
-            tray.Icon.Dispose();
-            tray.Dispose();
         }
 
-        [STAThread]
-        private static void Main()
+        internal static void Run(bool enabled)
         {
-            bool first;
-            using (var open = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\SnapKey.Reopen.2026", out first))
+            var app=new Application { ShutdownMode=ShutdownMode.OnMainWindowClose };
+            using (var output=new StreamWriter(Console.OpenStandardOutput(),System.Text.Encoding.ASCII) { AutoFlush=true })
+            using (var panel=new PanelSession(enabled,Program.Options,delegate(string message) {
+                try { output.WriteLine(message); }
+                catch (IOException) { app.Shutdown(); }
+            },new LoginStart()))
             {
-                if (!first) { open.Set(); return; }
-                var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-                using (var main = new SnapApp(open))
-                {
-                    if (Environment.GetCommandLineArgs().Contains("--paused") && main.enabled) main.Toggle();
-                    if (!Environment.GetCommandLineArgs().Contains("--tray")) main.Show();
-                    app.Run();
-                }
+                // The pipe closes automatically if the host exits unexpectedly.
+                var reader=new Thread(delegate() {
+                    try
+                    {
+                        using (var input=new StreamReader(Console.OpenStandardInput()))
+                        {
+                            string line;
+                            while ((line=input.ReadLine())!=null)
+                            {
+                                string command=line;
+                                app.Dispatcher.BeginInvoke(new Action(delegate { panel.Receive(command); }));
+                            }
+                        }
+                    }
+                    catch (IOException) { }
+                    finally { app.Dispatcher.BeginInvoke(new Action(app.Shutdown)); }
+                }) { IsBackground=true, Name="SnapKey panel messages" };
+                reader.Start();
+                app.Run(panel.MainWindow);
             }
         }
     }
